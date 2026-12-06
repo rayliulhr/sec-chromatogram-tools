@@ -95,3 +95,23 @@ def test_akta_pure_style_three_row_header_utf16(tmp_path):
     assert ch.get("cond").x.size == 2
     assert [lab for _, lab in ch.fractions] == ["A1", "A2", "Waste"]
     assert set(ch.curves) == {"UV 1_280", "Cond"}  # logbook text is not a curve
+
+
+def test_real_export_quirks():
+    # Quirks seen in a public UNICORN SEC export (Appia test-files): a UV curve without
+    # a wavelength, unbracketed event units, an injection mark with an empty label,
+    # logbook phases, and a second processed UV curve. Hand-written, values invented.
+    text = (
+        "Chrom.1\t\tChrom.1\t\tChrom.1\t\tChrom.1\t\tChrom.1\t\tChrom.1\t\n"
+        "UV\t\tCond\t\tInjection\t\tRun Log\t\tFraction\t\tUV_CUT_TEMP@100,BASEM\t\n"
+        "ml\tmAU\tml\tmS/cm\tml\tInjection\tml\tLogbook\tml\tFraction\tml\tmAU\n"
+        "-0.007\t0.03\t-0.007\t19.2\t-0.0004\t\"\"\t-0.007\t\"Method Settings\"\t5.7\t2\t0.0\t0.0\n"
+        "0.5\t0.10\t0.5\t19.3\t\t\t1.0\tElution\t6.5\t3\t0.5\t0.1\n"
+        "1.0\t0.20\t\t\t\t\t\t\t7.2\tWaste\t\t\n"
+    )
+    ch = read_unicorn(text.encode("utf-16"))
+    assert ch.get("uv280").name == "UV"  # first UV curve used when no wavelength is given
+    assert ch.injections == [-0.0004]
+    assert ch.events == [(-0.007, "Method Settings"), (1.0, "Elution")]
+    assert [lab for _, lab in ch.fractions] == ["2", "3", "Waste"]
+    assert len(ch.curves) == 3

@@ -106,11 +106,15 @@ def read_unicorn(path_or_text: str | os.PathLike | bytes) -> Chromatogram:
         vals = [r[col + 1] for r in data]
         if kind in {"fraction", "injection", "logbook"}:
             for xv, label in zip(xs, vals):
-                if np.isfinite(xv) and label.strip():
-                    if kind == "fraction":
-                        chrom.fractions.append((xv, label.strip()))
-                    elif kind == "injection":
-                        chrom.injections.append(xv)
+                if not np.isfinite(xv):
+                    continue
+                label = " ".join(label.split())
+                if kind == "injection":
+                    chrom.injections.append(xv)  # injection marks often have an empty label
+                elif kind == "fraction" and label:
+                    chrom.fractions.append((xv, label))
+                elif kind == "logbook" and label:
+                    chrom.events.append((xv, label))
         else:
             ys = [_to_float(v, decimal_comma) for v in vals]
             x, y = np.array(xs), np.array(ys)
@@ -126,6 +130,7 @@ def read_unicorn(path_or_text: str | os.PathLike | bytes) -> Chromatogram:
 
     chrom.fractions.sort()
     chrom.injections.sort()
+    chrom.events.sort()
     if not chrom.curves:
         raise ValueError("no numeric curves found")
     return chrom

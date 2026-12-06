@@ -74,3 +74,15 @@ def test_cli_end_to_end(tmp_path, capsys):
     assert summary["monomer_pct"] == pytest.approx(truth["sample_area_pct"]["monomer"], abs=1.0)
     assert (out / "synthetic_sample_run_chromatogram.png").stat().st_size > 10_000
     assert (out / "synthetic_sample_run_peaks.csv").exists()
+
+
+def test_cli_linear_baseline(tmp_path):
+    d = tmp_path / "demo"
+    main(["simulate", str(d)])
+    out = tmp_path / "lin"
+    run = str(d / "synthetic_sample_run.csv")
+    assert main(["analyze", run, "--window", "7", "24", "--baseline", "linear", "--anchors", "3", "7.5",
+                 "--anchors", "22", "26", "--no-plot", "--out", str(out)]) == 0
+    s = json.loads((out / "synthetic_sample_run_summary.json").read_text())
+    assert s["n_peaks"] == 3 and s["baseline"] == "linear"
+    assert main(["analyze", run, "--baseline", "linear", "--no-plot", "--out", str(out)]) == 2

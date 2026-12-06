@@ -14,6 +14,17 @@ from .oligomer import call_oligomer
 from .peaks import Peak, find_peaks, fit_peaks
 
 
+def _baseline(x, y, method, kw, window, margin):
+    if method != "als" or window is None:
+        return bl.correct(x, y, method, **(kw or {}))
+    m = (x >= window[0] - margin) & (x <= window[1] + margin)
+    if m.sum() < 10:
+        return bl.correct(x, y, method, **(kw or {}))
+    _, b_in = bl.correct(x[m], y[m], method, **(kw or {}))
+    base = np.interp(x, x[m], b_in)  # held constant outside the fitted range
+    return y - base, base
+
+
 @dataclass
 class AnalysisResult:
     chrom: Chromatogram
@@ -34,7 +45,8 @@ def analyze(chrom: Chromatogram, *, calibration: Calibration | None = None,
             window: tuple[float, float] | None = None, integration: str = "drop",
             min_prominence: float = 0.02, ext_coeff: float | None = None,
             pathlength_cm: float | None = None, oligomer_tol: float = 0.25,
-            void_margin_ml: float = 0.3) -> AnalysisResult:
+            void_margin_ml: float = 0.3, baseline_margin_ml: float = 2.0,
+            fit_misfit_warn: float = 2.0) -> AnalysisResult:
     """Baseline-correct UV280, find and integrate peaks, then add MW, oligomer, purity.
 
     Parameters
@@ -43,15 +55,17 @@ def analyze(chrom: Chromatogram, *, calibration: Calibration | None = None,
     monomer_mw : monomer molecular weight in Da (e.g. from sequence).
     baseline : ``als`` (default), ``linear`` (``baseline_kw={'anchors': [...]}``) or ``none``.
     window : (lo, hi) mL range for peaks. Default: V0 - 1 mL to Vt when calibrated.
+        With a window, the ALS baseline is fitted only on the window +/- ``baseline_margin_ml``
+        so that injection transients at the start of a run do not bend it.
     integration : ``drop`` (valley drop lines) or ``fit`` (EMG deconvolution).
     ext_coeff : absorbance of a 1 mg/mL solution at 280 nm (1 cm), for mass per peak.
     pathlength_cm : UV flow-cell path length, needed with ``ext_coeff``.
     """
     uv = chrom.get("uv280")
     x, raw = uv.x, uv.y
-    sig, base = bl.correct(x, raw, baseline, **(baseline_kw or {}))
     if window is None and calibration is not None:
         window = (calibration.v0 - 1.0, calibration.vt)
+    sig, base = _baseline(x, raw, baseline, baseline_kw, window, baseline_margin_ml)
     peaks = find_peaks(x, sig, window=window, min_prominence=min_prominence)
     if integration == "fit":
         peaks = fit_peaks(x, sig, peaks)
@@ -65,14 +79,17 @@ def analyze(chrom: Chromatogram, *, calibration: Calibration | None = None,
         y260 = c260.on_grid(x)
         good = np.isfinite(y260)
         y260c = np.full_like(x, np.nan)
-        y260c[good], _ = bl.correct(x[good], y260[good], baseline, **(baseline_kw or {}))
+        y260c[good], _ = _baseline(x[good], y260[good], baseline, baseline_kw, window,
+                                   baseline_margin_ml)
         s260 = y260c
 
     rows = []
     for i, p in enumerate(peaks, start=1):
         row = {"peak": i, "apex_ml": p.apex_ml, "start_ml": p.start_ml, "end_ml": p.end_ml,
                "height_mau": p.height, "fwhm_ml": p.fwhm_ml, "area_mau_ml": p.area,
-               "area_pct": p.area_pct}
+               "area_pct": p.area_pct, "shoulder": p.shoulder}
+        if integration == "fit":
+            row["fit_misfit_pct"] = p.fit_misfit_pct
         if s260 is not None:
             m = (x >= p.start_ml) & (x <= p.end_ml) & np.isfinite(s260)
             m280 = (x >= p.start_ml) & (x <= p.end_ml)
@@ -99,6 +116,12 @@ def analyze(chrom: Chromatogram, *, calibration: Calibration | None = None,
     table = pd.DataFrame(rows)
 
     summary: dict = {"n_peaks": len(peaks), "integration": integration, "baseline": baseline}
+    if integration == "fit" and peaks:
+        worst = float(np.nanmax([p.fit_misfit_pct for p in peaks] + [0.0]))
+        summary["fit_misfit_pct"] = worst
+        if worst > fit_misfit_warn:
+            summary["warning"] = (f"EMG fit misfit {worst:.1f}% > {fit_misfit_warn}%: peaks are not "
+                                  "single-species shapes; prefer integration='drop'")
     if peaks:
         areas = np.array([max(p.area, 0.0) for p in peaks])
         total = areas.sum()

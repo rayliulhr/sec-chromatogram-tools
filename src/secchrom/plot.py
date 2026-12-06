@@ -18,10 +18,11 @@ def plot_run(res: AnalysisResult, path=None, *, title: str | None = None, show_2
     """UV trace with baseline, shaded integrated peaks, labels, conductivity and fractions."""
     fig, ax = plt.subplots(figsize=(10, 5.2))
     x = res.x
-    ax.plot(x, res.raw, color="#222222", lw=1.1, label="UV 280 nm")
+    uv_name = res.chrom.get("uv280").name
+    ax.plot(x, res.raw, color="#222222", lw=1.1, label=uv_name)
     if show_260 and res.chrom.has("uv260"):
         c = res.chrom.get("uv260")
-        ax.plot(c.x, c.y, color="#b07aa1", lw=0.9, alpha=0.9, label="UV 260 nm")
+        ax.plot(c.x, c.y, color="#b07aa1", lw=0.9, alpha=0.9, label=c.name)
     ax.plot(x, res.baseline, color="#888888", lw=0.9, ls="--", label="baseline")
     for i, p in enumerate(res.peaks):
         m = (x >= p.start_ml) & (x <= p.end_ml)

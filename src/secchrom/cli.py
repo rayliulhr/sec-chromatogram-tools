@@ -64,7 +64,13 @@ def _cmd_calibrate(a) -> int:
 def _cmd_analyze(a) -> int:
     ch = read_unicorn(a.run)
     cal = Calibration.from_json(a.calibration) if a.calibration else None
-    res = analyze(ch, calibration=cal, monomer_mw=a.monomer_mw, baseline=a.baseline,
+    bkw = None
+    if a.baseline == "linear":
+        if not a.anchors:
+            print("--baseline linear needs at least one --anchors LO HI window", file=sys.stderr)
+            return 2
+        bkw = {"anchors": [tuple(v) for v in a.anchors]}
+    res = analyze(ch, calibration=cal, monomer_mw=a.monomer_mw, baseline=a.baseline, baseline_kw=bkw,
                   window=tuple(a.window) if a.window else None, integration=a.integration,
                   min_prominence=a.min_prominence, ext_coeff=a.ext_coeff,
                   pathlength_cm=a.pathlength_cm)
@@ -126,7 +132,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("run")
     s.add_argument("--calibration", help="calibration JSON from 'secchrom calibrate'")
     s.add_argument("--monomer-mw", type=float, help="monomer MW in Da")
-    s.add_argument("--baseline", default="als", choices=["als", "none"])
+    s.add_argument("--baseline", default="als", choices=["als", "linear", "none"])
+    s.add_argument("--anchors", type=float, nargs=2, action="append", metavar=("LO", "HI"),
+                   help="protein-free window for --baseline linear (repeatable)")
     s.add_argument("--integration", default="drop", choices=["drop", "fit"])
     s.add_argument("--window", type=float, nargs=2, metavar=("LO", "HI"))
     s.add_argument("--min-prominence", type=float, default=0.02)

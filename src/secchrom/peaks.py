@@ -20,6 +20,7 @@ class Peak:
     fwhm_ml: float = np.nan
     area_pct: float = np.nan
     shoulder: bool = False  # found from curvature, not a local maximum
+    fit_misfit_pct: float = np.nan  # EMG fit only: noise-corrected RMS residual / cluster max x 100
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -59,12 +60,9 @@ def _fwhm(x: np.ndarray, ys: np.ndarray, i_apex: int, i0: int, i1: int) -> float
     return float(right - left)
 
 
-def _shoulders(xs, ys, d2, apexes, *, min_sep_pts, min_height, rel_curv, noise) -> list[int]:
+def _shoulders(xs, ys, d2, apexes, *, min_sep_pts, min_height, rel_curv, noise_d2) -> list[int]:
     """Indices of curvature minima (d2 < 0) that are not near a true apex."""
     neg = -d2
-    flat = ys < 3 * noise  # curvature noise measured off-peak only
-    ref = d2[flat] if flat.sum() > 50 else d2
-    noise_d2 = float(np.median(np.abs(ref - np.median(ref))) / 0.6745)
     thr = max(4 * noise_d2, rel_curv * float(neg.max()))
     cand, _ = signal.find_peaks(neg, height=thr, distance=min_sep_pts)
     out = []
@@ -129,10 +127,14 @@ def find_peaks(x: np.ndarray, y: np.ndarray, *, window: tuple[float, float] | No
     else:
         d2_win = 0.6
     d2 = _savgol(xs, yr, d2_win, deriv=2)
+    # curvature noise = raw white noise x gain of the second-derivative filter
+    w2 = min(int(round(d2_win / dx)) | 1, yr.size if yr.size % 2 else yr.size - 1)
+    noise_d2 = noise_sd(yr) * float(np.sqrt(np.sum(signal.savgol_coeffs(w2, 3, deriv=2, delta=dx) ** 2))) \
+        if w2 >= 5 else np.inf
     if shoulders:
         sh = _shoulders(xs, ys, d2, apexes, min_sep_pts=sep,
                         min_height=max(4 * noise, min_prominence * ymax), rel_curv=shoulder_curvature,
-                        noise=noise)
+                        noise_d2=noise_d2)
     items = sorted([(int(a), False) for a in apexes] + [(s, True) for s in sh])
     if not items:
         return []
@@ -215,7 +217,10 @@ def fit_peaks(x: np.ndarray, y: np.ndarray, peaks: list[Peak]) -> list[Peak]:
     Each cluster of touching peaks is fitted on its own range with a shared tail
     ``tau``; apexes may move by at most 0.3 mL and widths stay within 0.4-2.5x the
     starting estimate. Isolated peaks keep their drop-line area. Returns new Peak
-    objects (boundaries from detection, ``area`` from the fit).
+    objects (boundaries from detection, ``area`` from the fit). ``fit_misfit_pct``
+    is the RMS residual as % of the cluster maximum: a large value means the peaks
+    are not single EMG-shaped species (e.g. a heterogeneous or polydisperse peak)
+    and the drop-line areas should be preferred.
     """
     if not peaks:
         return []
@@ -251,10 +256,14 @@ def fit_peaks(x: np.ndarray, y: np.ndarray, peaks: list[Peak]) -> list[Peak]:
             return model - yf
 
         th = optimize.least_squares(resid, p0, bounds=(lb, ub), x_scale="jac").x
+        # systematic misfit: RMS residual with the white-noise part removed
+        ms = float(np.mean(resid(th) ** 2)) - noise_sd(yf) ** 2
+        misfit = float(100 * np.sqrt(max(ms, 0.0)) / max(np.max(yf), 1e-12))
         for j, i in enumerate(grp):
             a, c, s = th[3 * j:3 * j + 3]
             out[i] = Peak(apex_ml=float(c), height=float(emg(np.array([c]), a, c, s, th[-1])[0]),
                           start_ml=peaks[i].start_ml, end_ml=peaks[i].end_ml, area=float(a),
-                          fwhm_ml=peaks[i].fwhm_ml, shoulder=peaks[i].shoulder)
+                          fwhm_ml=peaks[i].fwhm_ml, shoulder=peaks[i].shoulder,
+                          fit_misfit_pct=misfit)
     _set_pct(out)
     return out

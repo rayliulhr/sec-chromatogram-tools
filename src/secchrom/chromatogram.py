@@ -70,6 +70,7 @@ class Chromatogram:
     curves: dict[str, Curve] = field(default_factory=dict)
     fractions: list[tuple[float, str]] = field(default_factory=list)
     injections: list[float] = field(default_factory=list)
+    events: list[tuple[float, str]] = field(default_factory=list)  # run log / logbook text
     source: str | None = None
 
     def kinds(self) -> dict[str, str]:

@@ -93,3 +93,24 @@ def test_flat_input_gives_no_peaks():
     assert find_peaks(X, np.zeros_like(X)) == []
     assert find_peaks(X[:3], X[:3]) == []
     assert fit_peaks(X, X, []) == []
+
+
+def test_fit_misfit_flags_non_emg_peaks():
+    rng = np.random.default_rng(4)
+    noise = rng.normal(0, 1.0, X.size)
+    good = emg(X, 12, 13.8, 0.3, 0.12) + emg(X, 60, 15.0, 0.3, 0.12) + noise
+    fit = fit_peaks(X, good, find_peaks(X, good))
+    assert max(p.fit_misfit_pct for p in fit) < 1.0  # noise alone is not misfit
+    # a broad, flat-topped (polydisperse) main peak is not one EMG species
+    bad = gauss(X, 12, 13.3, 0.3) + sum(gauss(X, 12, c, 0.3) for c in np.linspace(14.3, 15.9, 5))
+    fit = fit_peaks(X, bad, find_peaks(X, bad))
+    assert max(p.fit_misfit_pct for p in fit) > 2.0
+
+
+def test_dense_sampling_baseline():
+    # ÄKTA exports log UV every ~0.001 mL; the ALS solve must stay well conditioned
+    x = np.arange(0, 26, 0.0008)
+    drift = 0.3 + 0.02 * x
+    y = drift + gauss(x, 30, 12, 0.3)
+    b = bl.als_baseline(x, y)
+    assert np.max(np.abs(b - drift)) < 0.1

@@ -100,7 +100,7 @@ What the benchmark shows:
 
 ## Check on a real public export
 
-The parser and pipeline were run on one real ÄKTA SEC export: `2018_0821SEC_detergentENaC.csv` from the `test-files` folder of the open-source [Appia](https://github.com/PlethoraChutney/Appia) project (UTF-16, tab, 3-row header, 27,197 UV points every 0.0008 mL). The file is not redistributed here.
+The parser and pipeline were validated on one public UNICORN example export (not lab data): [`2018_0821SEC_detergentENaC.csv`](https://github.com/PlethoraChutney/Appia/blob/main/test-files/2018_0821SEC_detergentENaC.csv) from the `test-files` folder of the open-source [Appia](https://github.com/PlethoraChutney/Appia) project (UTF-16, tab, 3-row header, 27,197 UV points every 0.0008 mL). The file is not redistributed in this repository.
 - All four curves (UV, conductivity, %B and a processed UV curve), 46 fraction marks, the injection mark and the three run-log phases were read correctly.
 - The run exposed problems that synthetic data had not, all now fixed and covered by tests:
   - injection marks with empty labels were dropped;
@@ -122,11 +122,15 @@ The column, elution volumes, noise and drift are invented. Standards use the nom
 
 ## Limitations
 
-- **Parser checked on a single real export.** One public ÄKTA SEC file (UNICORN version unknown) plus synthetic and hand-written files. Other UNICORN versions, other languages or other export options may differ. UNICORN `.res`/`.zip` result files are not read (see [PyCORN](https://github.com/pyahmed/PyCORN)).
+- **Parser validated on one public UNICORN example export** (not lab data; see above), plus synthetic and hand-written files. Other UNICORN versions, other languages or other export options may differ. UNICORN `.res`/`.zip` result files are not read (see [PyCORN](https://github.com/pyahmed/PyCORN)). It has not been run on lab instrument files.
 - Apparent MW assumes globular proteins eluting like the standards. Glycosylation, elongated shape, disorder or column interactions shift it, sometimes silently (see benchmark).
 - Calibration is a single straight line; elution outside the standards' range is extrapolated (`in_cal_range` column).
 - Detection limits come from the simulation, not from a real instrument. They depend on peak width, noise and minor-species fraction, as shown in the benchmark.
 - Peaks are integrated on UV 280 only, and area % equals mass % only if all species share an extinction coefficient, which holds for oligomers of one protein but not for contaminants.
+
+## Roadmap
+
+A **DYNAMICS export reader**, and validation of the parser on lab instrument files, are deferred until the FUS paper is public and the lab agrees to the use of the data. The planned follow-up then is to build the DYNAMICS reader and run that lab-data validation. The UNICORN text parser has been validated on one public example export, as described above. No lab or unpublished data is in this repository, and none will be added without that agreement.
 
 ## AI assistance
 

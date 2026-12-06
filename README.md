@@ -110,10 +110,6 @@ The column, elution volumes, noise and drift are invented. Standards use the nom
 - Detection limits come from the simulation, not from a real instrument. They depend on peak width, noise and minor-species fraction, as shown in the benchmark.
 - Peaks are integrated on UV 280 only, and area % equals mass % only if all species share an extinction coefficient, which holds for oligomers of one protein but not for contaminants.
 
-## Roadmap
-
-A **DYNAMICS export reader**, and validation of the current parser on real instrument files, are deferred until the FUS paper is public and the lab agrees to the use of the data. The planned follow-up then is to build the DYNAMICS reader and run real-data validation. Until that happens, every file in this repository remains synthetic, and the UNICORN text parser has not been tested on a real export. No instrument or unpublished lab data will be added without that agreement.
-
 ## AI assistance
 
 The code, tests and documentation were written with AI assistance (Anthropic's Claude) and reviewed by the author. Correctness is checked by the unit tests and Monte Carlo benchmark above against simulated data with known ground truth. CI runs the tests on every push.
